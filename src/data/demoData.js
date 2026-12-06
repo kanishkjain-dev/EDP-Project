@@ -2,10 +2,79 @@ export const DEMO_META = {
   todayLabel: 'Thursday, 3 Dec 2026',
   tomorrowDate: '4 Dec 2026',
   tomorrowLabel: 'Friday, 4 Dec 2026',
-  syncTimestamp: 'Synced 20:15 IST (sample)',
+  syncTimestamp: 'Sample sync · 20:15 IST (Demo data)',
   chamberName: 'Joshi & Associates · Jaipur',
   otherActiveCasesCount: 58,
 };
+
+export const SAMPLE_CAUSE_LIST = [
+  {
+    id: 'CL-1',
+    caseNo: 'S.B. CWP 14822/2026',
+    title: 'Sharma vs. State of Rajasthan',
+    courtName: 'HC Jaipur Bench',
+    sourceName: 'HC_JPR_Daily_04Dec2026.pdf',
+    listedDate: '4 Dec 2026',
+    courtHall: 'Court Hall 4',
+    itemNo: 18,
+    benchNote: 'Regular Cause List · Single Bench',
+  },
+  {
+    id: 'CL-2',
+    caseNo: 'S.B. CFA 312/2026',
+    title: 'Bansal vs. Amber Heritage Estates',
+    courtName: 'HC Jaipur Bench',
+    sourceName: 'HC_JPR_Daily_04Dec2026.pdf',
+    listedDate: '4 Dec 2026',
+    courtHall: 'Court Hall 11',
+    itemNo: 24,
+    benchNote: 'Listed in Court Hall 11 (shifted from Hall 7)',
+  },
+  {
+    id: 'CL-3',
+    caseNo: 'CS 842/2025',
+    title: 'Pareek vs. Kesarwani Textiles',
+    courtName: 'District Metro-I',
+    sourceName: 'JPR_Metro_CauseList_04Dec2026.pdf',
+    listedDate: '4 Dec 2026',
+    courtHall: 'Room 14 (ADJ-III)',
+    itemNo: 7,
+    benchNote: 'Metro-I Daily Board',
+  },
+  {
+    id: 'CL-4',
+    caseNo: 'MACT 194/2026',
+    title: 'Saini vs. Marwar Logistics',
+    courtName: 'District Metro-I',
+    sourceName: 'JPR_Metro_CauseList_04Dec2026.pdf',
+    listedDate: '4 Dec 2026',
+    courtHall: 'Room 08 (MACT)',
+    itemNo: 19,
+    benchNote: 'Listed on 4 Dec board (diary had 9 Dec 2026)',
+  },
+  {
+    id: 'CL-5',
+    caseNo: 'RAJ-RERA-C-2025-7814',
+    title: 'Gupta vs. BuildCo Developers',
+    courtName: 'Rajasthan RERA',
+    sourceName: 'RAJ_RERA_Board_04Dec2026.pdf',
+    listedDate: '4 Dec 2026',
+    courtHall: 'Bench Hall 1',
+    itemNo: 12,
+    benchNote: 'Afternoon Session · 2:30 PM',
+  },
+  {
+    id: 'CL-6',
+    caseNo: 'CC/317/2026',
+    title: 'Tiwari vs. Horizon Appliances',
+    courtName: 'Consumer Commission',
+    sourceName: 'e-Jagriti Portal (Sample List)',
+    listedDate: '19 Dec 2026',
+    courtHall: 'District Forum Bench',
+    itemNo: null,
+    benchNote: 'Sample portal status: Adjourned to 19 Dec 2026',
+  },
+];
 
 export const CAUSE_LISTS = [
   {
@@ -308,14 +377,189 @@ export const CLIENT_UPDATES = [
   },
 ];
 
+export function normalizeCaseNo(caseNo) {
+  return String(caseNo || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, ' ');
+}
+
+export function runCauseListComparison(
+  diaryCases,
+  causeListEntries = SAMPLE_CAUSE_LIST,
+  targetDate = DEMO_META.tomorrowDate
+) {
+  const causeListByCaseNo = new Map(
+    causeListEntries.map((entry) => [normalizeCaseNo(entry.caseNo), entry])
+  );
+
+  return diaryCases.map((diaryCase) => {
+    const entry = causeListByCaseNo.get(normalizeCaseNo(diaryCase.caseNo));
+    const forumSource = CAUSE_LISTS.find((l) =>
+      l.forumMatch.includes(diaryCase.forum)
+    );
+
+    if (entry) {
+      const publishedListing = {
+        found: true,
+        date: entry.listedDate,
+        courtHall: entry.courtHall,
+        itemNo: entry.itemNo,
+        sourceFile: entry.sourceName,
+        benchNote: entry.benchNote,
+      };
+
+      const datesAgree = diaryCase.nextHearing === entry.listedDate;
+
+      if (!datesAgree) {
+        const isEarlierOnBoard = entry.listedDate === targetDate;
+        const mismatchTag = isEarlierOnBoard
+          ? `Listed ${entry.listedDate} (Diary: ${diaryCase.nextHearing})`
+          : `Date mismatch · ${entry.listedDate}`;
+
+        return {
+          ...diaryCase,
+          status: 'Mismatch',
+          matchOutcome: 'Date mismatch',
+          publishedListing,
+          mismatch: {
+            type: 'date_mismatch',
+            subType: isEarlierOnBoard ? 'preponed' : 'adjourned',
+            tag: mismatchTag,
+            headline: `${diaryCase.title} — Diary says ${diaryCase.nextHearing}; ${entry.courtName} sample list shows ${entry.listedDate}`,
+            differingField: 'date',
+            diaryDiffLabel: 'Chamber Diary · Hearing Date',
+            diaryDiffValue: diaryCase.nextHearing,
+            diarySecondary: `${diaryCase.courtHall}${
+              diaryCase.itemNo ? ` · Item ${diaryCase.itemNo}` : ''
+            }`,
+            publishedDiffLabel: entry.sourceName,
+            publishedDiffValue: entry.listedDate,
+            publishedSecondary: entry.itemNo
+              ? `${entry.courtHall} · Item ${entry.itemNo}`
+              : 'Not on tomorrow’s board',
+            resolutionNote: isEarlierOnBoard
+              ? `Listed tomorrow (${entry.listedDate}) in ${entry.courtHall}, Item ${entry.itemNo}. Update diary and prepare appearance.`
+              : `Update chamber diary to ${entry.listedDate} after verification.`,
+          },
+        };
+      }
+
+      const hallChanged =
+        Boolean(diaryCase.courtHall) &&
+        Boolean(entry.courtHall) &&
+        diaryCase.courtHall !== entry.courtHall;
+
+      if (hallChanged) {
+        return {
+          ...diaryCase,
+          status: 'Mismatch',
+          matchOutcome: 'Match',
+          publishedListing,
+          mismatch: {
+            type: 'court_hall',
+            tag: 'Court Hall changed 7 → 11',
+            headline: `${diaryCase.title} — Diary says ${diaryCase.courtHall}; ${entry.courtName} list shows ${entry.courtHall}`,
+            differingField: 'courtHall',
+            diaryDiffLabel: 'Chamber Diary · Court Hall',
+            diaryDiffValue: diaryCase.courtHall,
+            diarySecondary: `Item ${diaryCase.itemNo} · ${diaryCase.nextHearing}`,
+            publishedDiffLabel: `${entry.courtName} · Court Hall`,
+            publishedDiffValue: entry.courtHall,
+            publishedSecondary: `Item ${entry.itemNo} · ${entry.listedDate}`,
+            resolutionNote: `Hearing date matches (${entry.listedDate}); Item No. ${entry.itemNo} shifted hall.`,
+          },
+        };
+      }
+
+      return {
+        ...diaryCase,
+        status: 'Listed',
+        matchOutcome: 'Match',
+        publishedListing,
+        mismatch: null,
+      };
+    }
+
+    if (diaryCase.nextHearing === targetDate) {
+      const sourceLabel = forumSource?.title || diaryCase.forum;
+      const sourceFile = forumSource?.filename || sourceLabel;
+
+      return {
+        ...diaryCase,
+        status: 'Mismatch',
+        matchOutcome: 'Not found',
+        publishedListing: {
+          found: false,
+          date: 'NOT FOUND',
+          courtHall: '—',
+          itemNo: null,
+          sourceFile,
+          benchNote: `Case number absent from ${targetDate} sample cause list`,
+        },
+        mismatch: {
+          type: 'not_found',
+          tag: 'Not in sample cause list',
+          headline: `${diaryCase.title} — Diary says ${diaryCase.nextHearing}; NOT found in ${sourceLabel}`,
+          differingField: 'listing',
+          diaryDiffLabel: 'Chamber Diary · Hearing Date',
+          diaryDiffValue: diaryCase.nextHearing,
+          diarySecondary: `${diaryCase.courtHall}${
+            diaryCase.itemNo ? ` · Item ${diaryCase.itemNo}` : ''
+          }`,
+          publishedDiffLabel: sourceLabel,
+          publishedDiffValue: 'NOT FOUND',
+          publishedSecondary: `Absent from ${targetDate} sample list`,
+          resolutionNote: 'Check supplementary list or prior order sheet.',
+        },
+      };
+    }
+
+    return {
+      ...diaryCase,
+      status: 'Awaiting List',
+      matchOutcome: 'Awaiting List',
+      publishedListing: null,
+      mismatch: null,
+    };
+  });
+}
+
+export function getInitialMatchedCases() {
+  return runCauseListComparison(
+    INITIAL_CASES,
+    SAMPLE_CAUSE_LIST,
+    DEMO_META.tomorrowDate
+  );
+}
+
 export function deriveMetrics(cases) {
   const tomorrowCases = cases.filter(
     (c) => c.nextHearing === DEMO_META.tomorrowDate
   );
-  const unverifiedMismatches = cases.filter((c) => c.status === 'Mismatch');
-  const cleanMatches = tomorrowCases.filter(
-    (c) => c.status === 'Listed' && !c.mismatch
+  const checkedCases = cases.filter(
+    (c) =>
+      c.matchOutcome === 'Match' ||
+      c.matchOutcome === 'Date mismatch' ||
+      c.matchOutcome === 'Not found'
   );
+  const unverifiedMismatches = cases.filter((c) => c.status === 'Mismatch');
+  const cleanMatches = checkedCases.filter(
+    (c) => c.matchOutcome === 'Match' && c.status === 'Listed' && !c.mismatch
+  );
+  const matchCount = checkedCases.filter(
+    (c) => c.matchOutcome === 'Match'
+  ).length;
+  const dateMismatchCount = checkedCases.filter(
+    (c) => c.matchOutcome === 'Date mismatch'
+  ).length;
+  const notFoundCount = checkedCases.filter(
+    (c) => c.matchOutcome === 'Not found'
+  ).length;
+  const verifiedCount = cases.filter((c) => c.status === 'Verified').length;
+  const awaitingCount = cases.filter(
+    (c) => c.matchOutcome === 'Awaiting List'
+  ).length;
   const forumFilterOptions = Array.from(new Set(cases.map((c) => c.forum)));
 
   return {
@@ -325,6 +569,13 @@ export function deriveMetrics(cases) {
     forumsCoveredCount: CAUSE_LISTS.length,
     pendingReviewCount: unverifiedMismatches.length,
     cleanMatchesCount: cleanMatches.length,
+    checkedCount: checkedCases.length,
+    matchCount,
+    dateMismatchCount,
+    notFoundCount,
+    verifiedCount,
+    awaitingCount,
+    checkedCases,
     tomorrowCases,
     forumFilterOptions,
   };

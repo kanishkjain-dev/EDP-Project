@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
-import { CAUSE_LISTS, DEMO_META, INITIAL_CASES, deriveMetrics } from './data/demoData';
+import {
+  CAUSE_LISTS,
+  DEMO_META,
+  INITIAL_CASES,
+  SAMPLE_CAUSE_LIST,
+  deriveMetrics,
+  getInitialMatchedCases,
+  runCauseListComparison,
+} from './data/demoData';
 import { CauseListMatchingView } from './views/CauseListMatchingView';
 import { DashboardView } from './views/DashboardView';
 import { MismatchAlertView } from './views/MismatchAlertView';
@@ -13,13 +21,13 @@ const INITIAL_LANG_STATE = {
 
 export default function App() {
   const [activeView, setActiveView] = useState('dashboard');
-  const [cases, setCases] = useState(() =>
-    INITIAL_CASES.map((c) => ({ ...c }))
-  );
+  const [cases, setCases] = useState(() => getInitialMatchedCases());
   const [searchQuery, setSearchQuery] = useState('');
   const [forumFilter, setForumFilter] = useState('ALL');
+  const [outcomeFilter, setOutcomeFilter] = useState('ALL');
   const [isMatching, setIsMatching] = useState(false);
   const [matchRevealed, setMatchRevealed] = useState(true);
+  const [matchRunCount, setMatchRunCount] = useState(0);
   const [langByCard, setLangByCard] = useState(INITIAL_LANG_STATE);
   const matchTimerRef = useRef(null);
 
@@ -42,11 +50,11 @@ export default function App() {
     },
     matching: {
       title: 'Cause List Matching',
-      subtitle: `${pdfCount} PDFs parsed · ${portalCount} portal check · ${metrics.hearingsTomorrowCount} diary matters`,
+      subtitle: `${pdfCount} PDFs parsed · ${portalCount} portal check · ${SAMPLE_CAUSE_LIST.length} sample cause-list entries`,
     },
     mismatch: {
       title: 'Mismatch Alert',
-      subtitle: 'Diary discrepancies flagged against tomorrow’s published lists',
+      subtitle: 'Diary discrepancies flagged against tomorrow’s sample lists',
     },
     brief: {
       title: 'WhatsApp Brief',
@@ -69,10 +77,19 @@ export default function App() {
     setIsMatching(true);
     setMatchRevealed(false);
     matchTimerRef.current = setTimeout(() => {
+      setCases(
+        runCauseListComparison(
+          INITIAL_CASES,
+          SAMPLE_CAUSE_LIST,
+          DEMO_META.tomorrowDate
+        )
+      );
+      setOutcomeFilter('ALL');
+      setMatchRunCount((n) => n + 1);
       setIsMatching(false);
       setMatchRevealed(true);
       matchTimerRef.current = null;
-    }, 1000);
+    }, 700);
   }
 
   function handleToggleLang(cardId, lang) {
@@ -84,11 +101,13 @@ export default function App() {
       clearTimeout(matchTimerRef.current);
       matchTimerRef.current = null;
     }
-    setCases(INITIAL_CASES.map((c) => ({ ...c })));
+    setCases(getInitialMatchedCases());
     setSearchQuery('');
     setForumFilter('ALL');
+    setOutcomeFilter('ALL');
     setIsMatching(false);
     setMatchRevealed(true);
+    setMatchRunCount(0);
     setLangByCard({ ...INITIAL_LANG_STATE });
   }
 
@@ -141,12 +160,19 @@ export default function App() {
 
           {activeView === 'matching' && (
             <CauseListMatchingView
+              cases={cases}
+              causeList={SAMPLE_CAUSE_LIST}
               metrics={metrics}
               meta={DEMO_META}
               isMatching={isMatching}
               matchRevealed={matchRevealed}
+              matchRunCount={matchRunCount}
+              outcomeFilter={outcomeFilter}
+              onOutcomeFilterChange={setOutcomeFilter}
               onRunSampleMatch={handleRunSampleMatch}
+              onMarkVerified={handleMarkVerified}
               onOpenMismatch={() => setActiveView('mismatch')}
+              onResetDemo={handleResetDemo}
             />
           )}
 
@@ -161,6 +187,7 @@ export default function App() {
           {activeView === 'brief' && (
             <WhatsAppBriefView
               cases={cases}
+              metrics={metrics}
               meta={DEMO_META}
               langByCard={langByCard}
               onToggleLang={handleToggleLang}

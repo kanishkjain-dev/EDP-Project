@@ -16,8 +16,8 @@ export function MismatchAlertView({
       {/* Single Slim Banner */}
       <div className="rounded-xl bg-[#E6F3F6] border border-[#0E7490]/20 px-5 py-3 flex items-center justify-between gap-4">
         <span className="text-[14px] font-medium text-[#162642]">
-          Official court records prevail. CourtSync flags gaps; the advocate
-          confirms.
+          Official court records prevail. CourtSync flags sample diary vs.
+          cause-list discrepancies; the advocate confirms.
         </span>
 
         <span
@@ -158,6 +158,15 @@ export function MismatchAlertView({
                   )}
                 </div>
               </div>
+
+              {item.mismatch.resolutionNote && (
+                <div className="px-5 py-2.5 bg-[#F8FAFC] border-t border-[#E2E8F0] text-[12px] text-[#475569]">
+                  <span className="font-semibold text-[#162642]">
+                    Recommended action:{' '}
+                  </span>
+                  {item.mismatch.resolutionNote}
+                </div>
+              )}
             </section>
           );
         })}

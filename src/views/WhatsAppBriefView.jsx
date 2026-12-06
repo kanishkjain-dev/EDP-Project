@@ -1,21 +1,26 @@
 import { useState } from 'react';
-import { CheckIcon, CopyIcon } from '../components/Icons';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  CopyIcon,
+} from '../components/Icons';
 import { CLIENT_UPDATES } from '../data/demoData';
 
 export function WhatsAppBriefView({
   cases,
+  metrics,
   meta,
   langByCard,
   onToggleLang,
 }) {
   const [copiedId, setCopiedId] = useState(null);
 
-  const tomorrowCases = cases.filter((c) => c.nextHearing === meta.tomorrowDate);
-
-  const boardCases = tomorrowCases.filter(
+  const boardCases = cases.filter(
     (c) =>
-      c.publishedListing?.found !== false &&
-      c.mismatch?.type !== 'adjourned'
+      c.publishedListing?.found === true &&
+      c.publishedListing?.date === meta.tomorrowDate &&
+      (c.matchOutcome === 'Match' || c.status === 'Verified')
   );
 
   const hallGroupsMap = new Map();
@@ -43,11 +48,8 @@ export function WhatsAppBriefView({
 
   const hallGroups = Array.from(hallGroupsMap.values());
 
-  const holdCases = tomorrowCases.filter(
-    (c) =>
-      c.publishedListing?.found === false ||
-      c.mismatch?.type === 'adjourned'
-  );
+  const reviewCases = cases.filter((c) => Boolean(c.mismatch));
+  const pendingReviewCases = reviewCases.filter((c) => c.status === 'Mismatch');
 
   async function handleCopy(cardId, text) {
     try {
@@ -80,21 +82,62 @@ export function WhatsAppBriefView({
     <div className="grid grid-cols-12 gap-6 items-start">
       {/* Left: 8:30 PM Chamber Run-Sheet */}
       <div className="col-span-6 bg-white rounded-xl border border-[#E2E8F0] shadow-[0_1px_3px_rgba(22,38,66,0.08)] overflow-hidden">
-        <div className="px-5 py-3.5 bg-[#162642] text-white flex items-center justify-between">
+        <div className="px-5 py-3.5 bg-[#162642] text-white flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-heading font-bold text-[16px]">
-              8:30 PM Chamber Run-Sheet
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="font-heading font-bold text-[16px]">
+                8:30 PM Chamber Run-Sheet
+              </h2>
+              <span className="px-2 py-0.5 rounded-full bg-white/15 text-white/90 text-[11px] font-semibold">
+                Sample brief · Preview only
+              </span>
+            </div>
             <p className="text-[12px] text-white/75 mt-0.5">
-              {meta.tomorrowLabel} · Grouped by Court Hall
+              {meta.tomorrowLabel} · Grouped by Court Hall · Reflects matching
             </p>
           </div>
-          <span className="px-3 py-1 rounded-full bg-[#0E7490] text-white text-[12px] font-bold tabular-nums">
+          <span className="px-3 py-1 rounded-full bg-[#0E7490] text-white text-[12px] font-bold tabular-nums shrink-0">
             {boardCases.length} Boarded
           </span>
         </div>
 
         <div className="p-4 space-y-3">
+          {/* Live Matching Summary Strip */}
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 text-[12px] font-semibold tabular-nums flex-wrap">
+              <span className="text-[#15803D]">
+                {metrics.matchCount} Match
+              </span>
+              <span className="text-[#CBD5E1]">·</span>
+              <span className="text-[#B45309]">
+                {metrics.dateMismatchCount} Date mismatch
+              </span>
+              <span className="text-[#CBD5E1]">·</span>
+              <span className="text-[#B91C1C]">
+                {metrics.notFoundCount} Not found
+              </span>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                pendingReviewCases.length > 0
+                  ? 'bg-[#FEF3C7] text-[#B45309]'
+                  : 'bg-[#DCFCE7] text-[#15803D]'
+              }`}
+            >
+              {pendingReviewCases.length > 0 ? (
+                <>
+                  <AlertTriangleIcon className="w-3 h-3" />
+                  {pendingReviewCases.length} Need Review
+                </>
+              ) : (
+                <>
+                  <CheckCircleIcon className="w-3 h-3" />
+                  All {reviewCases.length} Reviewed
+                </>
+              )}
+            </span>
+          </div>
+
           {hallGroups.map((group) => (
             <div
               key={group.hall}
@@ -112,6 +155,9 @@ export function WhatsAppBriefView({
                 {group.items.map((item) => {
                   const itemNo = item.publishedListing?.itemNo ?? item.itemNo;
                   const hallChanged = item.mismatch?.type === 'court_hall';
+                  const dateVerified =
+                    item.mismatch?.type === 'date_mismatch' &&
+                    item.status === 'Verified';
                   return (
                     <div
                       key={item.id}
@@ -141,6 +187,11 @@ export function WhatsAppBriefView({
                                   : `Shifted from ${item.courtHall}`}
                               </span>
                             )}
+                            {dateVerified && (
+                              <span className="ml-2 font-bold text-[#15803D]">
+                                · Date mismatch verified ({meta.tomorrowDate})
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -154,39 +205,58 @@ export function WhatsAppBriefView({
             </div>
           ))}
 
-          {/* Off-Board / Follow-Up */}
-          {holdCases.length > 0 && (
-            <div className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/45 px-4 py-3">
-              <div className="text-[12px] font-bold uppercase tracking-wider text-[#B45309] mb-1.5">
-                Off-Board / Follow-Up ({holdCases.length})
+          {/* Cases Needing Review / Matching Discrepancies */}
+          {reviewCases.length > 0 && (
+            <div
+              className={`rounded-xl border px-4 py-3 ${
+                pendingReviewCases.length > 0
+                  ? 'border-[#FDE68A] bg-[#FEF3C7]/45'
+                  : 'border-[#BBF7D0] bg-[#DCFCE7]/35'
+              }`}
+            >
+              <div
+                className={`text-[12px] font-bold uppercase tracking-wider mb-2 ${
+                  pendingReviewCases.length > 0
+                    ? 'text-[#B45309]'
+                    : 'text-[#15803D]'
+                }`}
+              >
+                {pendingReviewCases.length > 0
+                  ? `Cases Needing Review (${pendingReviewCases.length} pending · ${reviewCases.length} total)`
+                  : `Reviewed Matching Exceptions (${reviewCases.length} verified)`}
               </div>
               <div className="space-y-1.5">
-                {holdCases.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between text-[13px] gap-2"
-                  >
-                    <span className="text-[#162642] leading-snug">
-                      <span className="font-semibold">{item.title}</span>{' '}
-                      <span className="text-[#64748B] text-[12px]">
-                        ({item.forum} ·{' '}
-                        {item.mismatch?.type === 'not_found'
-                          ? 'Not in PDF'
-                          : 'Portal adjourned to 19 Dec'}
-                        )
-                      </span>
-                    </span>
-                    <span
-                      className={`shrink-0 px-2 py-0.5 rounded-full text-[12px] font-bold ${
-                        item.status === 'Verified'
-                          ? 'bg-[#DCFCE7] text-[#15803D]'
-                          : 'bg-[#FEF3C7] text-[#B45309]'
-                      }`}
+                {reviewCases.map((item) => {
+                  const detailText =
+                    item.mismatch?.type === 'not_found'
+                      ? 'Not in sample cause list'
+                      : item.mismatch?.type === 'date_mismatch'
+                        ? `Diary: ${item.nextHearing} → List: ${item.publishedListing?.date}`
+                        : `${item.courtHall} → ${item.publishedListing?.courtHall}`;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between text-[13px] gap-2"
                     >
-                      {item.status === 'Verified' ? 'Verified' : 'Pending Review'}
-                    </span>
-                  </div>
-                ))}
+                      <span className="text-[#162642] leading-snug">
+                        <span className="font-semibold">{item.title}</span>{' '}
+                        <span className="text-[#64748B] text-[12px] tabular-nums">
+                          ({item.caseNo} · {detailText})
+                        </span>
+                      </span>
+                      <span
+                        className={`shrink-0 px-2 py-0.5 rounded-full text-[12px] font-bold ${
+                          item.status === 'Verified'
+                            ? 'bg-[#DCFCE7] text-[#15803D]'
+                            : 'bg-[#FEF3C7] text-[#B45309]'
+                        }`}
+                      >
+                        {item.status === 'Verified' ? 'Verified' : 'Needs Review'}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -220,7 +290,7 @@ export function WhatsAppBriefView({
                     </span>
                   </div>
                   <div className="mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#E6F3F6] text-[12px] text-[#0E7490] font-semibold">
-                    Draft - advocate reviews before sending
+                    Sample draft — preview only (not sent via WhatsApp)
                   </div>
                 </div>
 

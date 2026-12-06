@@ -221,7 +221,14 @@ export function DashboardView({
                           : 'text-[#475569]'
                       }`}
                     >
-                      {item.nextHearing}
+                      <div>{item.nextHearing}</div>
+                      {item.matchOutcome === 'Date mismatch' &&
+                        item.status === 'Mismatch' &&
+                        item.publishedListing?.date && (
+                          <div className="text-[11px] font-semibold text-[#B45309]">
+                            List: {item.publishedListing.date}
+                          </div>
+                        )}
                     </td>
                     <td className="px-4 text-[#475569] whitespace-nowrap">
                       {item.lawyer}
